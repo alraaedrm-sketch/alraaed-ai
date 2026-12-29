@@ -81,7 +81,7 @@ def home():
                 });
 
                 const data = await response.json();
-
+if (data.detail) throw new Error(data.detail);
                 if (!response.ok) {
                     throw new Error(data.detail || "Fehler");
                 }
