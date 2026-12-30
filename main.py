@@ -2,12 +2,19 @@
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse, FileResponse
 from html import escape
-
+from io import BytesIO
+from reportlab.lib.pagesizes import A4
+from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer
+from reportlab.lib.styles import      getSampleStyleSheet.              from reportlab.lib import colors
+from reportlab.lib.units import mm
+from reportlab.platypus import Table, TableStyle
 app = FastAPI(title="ALRAAED Renovierungen")
 @app.get("/logo")
 def logo():
     return FileResponse("alraaed-logo.jpg", media_type="image/jpeg")
-STYLE = """
+STYLE ="""
+
+
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#f3f5f6;color:#333;
@@ -155,7 +162,50 @@ def angebot(
     <p><a href="/">Neues Angebot erstellen</a></p>
     </div>
     """)
+     @app.get("/health")
+     def health():
+            return {"status": "ok", "app": "ALRAAED Renovierungen"}             
+    @app.get("/angebot.pdf")
+    def angebot_pdf(
+    customer: str,
+    address: str = "",
+    service: str = "",
+    quantity: float = 1,
+    unit: str = "m²",
+    unit_price: float = 0,
+    notes: str = ""
+):
+    from fastapi.responses import Response
 
-@app.get("/health")
-def health():
-    return {"status": "ok", "app": "ALRAAED Renovierungen"}
+    net = quantity * unit_price
+    vat = net * 0.19
+    gross = net + vat
+
+    buffer = io.BytesIO()
+    doc = SimpleDocTemplate(buffer, pagesize=A4)
+    styles = getSampleStyleSheet()
+
+    content = [
+        Paragraph("ALRAAED RENOVIERUNGEN", styles["Title"]),
+        Paragraph("ANGEBOT", styles["Heading2"]),
+        Paragraph("Kunde: " + escape(customer), styles["Normal"]),
+        Paragraph("Adresse: " + escape(address), styles["Normal"]),
+        Spacer(1, 20),
+        Paragraph("Leistungsbeschreibung", styles["Heading2"]),
+        Paragraph(escape(service), styles["Normal"]),
+        Spacer(1, 15),
+        Paragraph(f"Menge: {quantity} {escape(unit)}", styles["Normal"]),
+        Paragraph(f"Einzelpreis Netto: {net:.2f} EUR", styles["Normal"]),
+        Paragraph(f"Nettobetrag: {net:.2f} EUR", styles["Normal"]),
+        Paragraph(f"Mehrwertsteuer 19%: {vat:.2f} EUR", styles["Normal"]),
+        Paragraph(f"Gesamtbetrag Brutto: {gross:.2f} EUR", styles["Heading2"]),
+        Paragraph("Zusätzliche Informationen: " + escape(notes), styles["Normal"])
+    ]
+
+    doc.build(content)
+    return Response(
+        content=buffer.getvalue(),
+        media_type="application/pdf",
+        headers={"Content-Disposition": "attachment; filename=ALRAAED-Angebot.pdf"}
+    )
+    
