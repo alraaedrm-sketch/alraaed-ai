@@ -1,10 +1,12 @@
 
 from fastapi import FastAPI
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, FileResponse
 from html import escape
 
 app = FastAPI(title="ALRAAED Renovierungen")
-
+@app.get("/logo")
+def logo():
+    return FileResponse("alraaed-logo.jpg", media_type="image/jpeg")
 STYLE = """
 <style>
 *{box-sizing:border-box}
@@ -50,9 +52,7 @@ def page(content):
     <title>ALRAAED Renovierungen</title>
     """ + STYLE + """
     </head>
-    <body>
-    <header>
-      <div class="logo">RM <span>ALRAAED</span></div>
+    <img src="/logo" alt="ALRAAED" style="max-width:260px;height:auto;">
       <div class="sub">RENOVIERUNGEN · HANDWERK · SANIERUNG</div>
     </header>
     <main>
