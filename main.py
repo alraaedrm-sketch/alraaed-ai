@@ -1,16 +1,17 @@
 
-import os
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
-from openai import OpenAI
+from decimal import Decimal, InvalidOperation
+from datetime import date
 
 app = FastAPI(title="ALRAAED AI")
 
-client = OpenAI(api_key=os.environ.get("OPENAI_API_KEY"))
 
 class OfferRequest(BaseModel):
     details: str
+    netto: str = ""
+
 
 @app.get("/", response_class=HTMLResponse)
 def home():
@@ -18,116 +19,126 @@ def home():
     <!DOCTYPE html>
     <html lang="de">
     <head>
-        <meta charset="UTF-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>ALRAAED AI</title>
-        <style>
-            body {
-                background: #111;
-                color: white;
-                font-family: Arial;
-                padding: 25px;
-            }
-            h1 { color: #d4af37; }
-            textarea {
-                width: 100%;
-                height: 180px;
-                padding: 12px;
-                box-sizing: border-box;
-                font-size: 16px;
-            }
-            button {
-                background: #d4af37;
-                padding: 14px;
-                width: 100%;
-                border: 0;
-                margin-top: 15px;
-                font-size: 17px;
-                font-weight: bold;
-            }
-            pre {
-                white-space: pre-wrap;
-                background: #222;
-                padding: 15px;
-            }
-        </style>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>ALRAAED Renovierungen</title>
+    <style>
+    body {background:#111;color:white;font-family:Arial;padding:20px}
+    h1 {color:#d4af37}
+    textarea,input {width:100%;padding:12px;box-sizing:border-box;margin:8px 0}
+    textarea {height:160px}
+    button {background:#d4af37;padding:15px;width:100%;
+    border:0;font-size:17px;font-weight:bold;margin-top:12px}
+    pre {white-space:pre-wrap;background:#222;padding:15px}
+    </style>
     </head>
     <body>
-        <h1>ALRAAED AI</h1>
-        <h3>Angebote automatisch erstellen</h3>
-        <textarea id="details"
-        placeholder="Beschreiben Sie den Auftrag und die Arbeiten..."></textarea>
-        <button onclick="generateOffer()">Angebot erstellen</button>
-        <h3>Ihr Angebot:</h3>
-        <pre id="result">Hier erscheint Ihr Angebot.</pre>
+    <h1>ALRAAED Renovierungen</h1>
+    <h3>Angebot erstellen</h3>
+    <p>Beschreibung der Arbeiten:</p>
+    <textarea id="details" placeholder="Beschreiben Sie die Arbeiten..."></textarea>
+    <p>Nettopreis in Euro (optional):</p>
+    <input id="netto" type="number" step="0.01" placeholder="z.B. 2500">
+    <button onclick="generateOffer()">Angebot erstellen</button>
+    <h3>Ihr Angebot:</h3>
+    <pre id="result">Hier erscheint Ihr Angebot.</pre>
+    <button onclick="copyOffer()">Angebot kopieren</button>
 
-        <script>
-        async function generateOffer() {
-            const details = document.getElementById("details").value;
-            const result = document.getElementById("result");
+    <script>
+    async function generateOffer() {
+      const details = document.getElementById("details").value;
+      const netto = document.getElementById("netto").value;
+      const result = document.getElementById("result");
 
-            if (!details.trim()) {
-                result.textContent = "Bitte Auftrag beschreiben.";
-                return;
-            }
+      if (!details.trim()) {
+        result.textContent = "Bitte Arbeiten beschreiben.";
+        return;
+      }
 
-            result.textContent = "Angebot wird erstellt...";
+      result.textContent = "Angebot wird erstellt...";
 
-            try {
-                const response = await fetch("/generate-offer", {
-                    method: "POST",
-                    headers: {"Content-Type": "application/json"},
-                    body: JSON.stringify({details: details})
-                });
+      try {
+        const response = await fetch("/generate-offer", {
+          method: "POST",
+          headers: {"Content-Type":"application/json"},
+          body: JSON.stringify({details, netto})
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.detail || "Fehler");
+        result.textContent = data.offer;
+      } catch(error) {
+        result.textContent = "Fehler: " + error.message;
+      }
+    }
 
-                const data = await response.json();
-if (data.detail) throw new Error(data.detail);
-                if (!response.ok) {
-                    throw new Error(data.detail || "Fehler");
-                }
-
-                result.textContent = data.offer;
-            } catch (error) {
-                result.textContent = "Fehler: " + error.message;
-            }
-        }
-        </script>
+    function copyOffer() {
+      navigator.clipboard.writeText(
+        document.getElementById("result").textContent
+      ).then(() => alert("Angebot kopiert!"));
+    }
+    </script>
     </body>
     </html>
     """
 
+
 @app.post("/generate-offer")
 def generate_offer(request: OfferRequest):
     try:
-        response = client.responses.create(
-            model="gpt-6.3-astra",
-            instructions="""
-            Du bist der professionelle Angebotsassistent
-            der Firma ALRAAED Renovierungen.
+        if not request.details.strip():
+            return {"detail": "Bitte Arbeiten beschreiben."}
 
-            Erstelle professionelle deutsche Angebote
-            für Renovierungs- und Bauarbeiten.
+        offer = f"""ALRAAED RENOVIERUNGEN
+ANGEBOT
 
-            Berücksichtige:
-            - Fliesenarbeiten
-            - Malerarbeiten
-            - Trockenbau
-            - Renovierungen
-            - Fassadenarbeiten
+Datum: {date.today().strftime('%d.%m.%Y')}
 
-            Schreibe klar, professionell und geschäftlich.
-            Erfinde niemals Preise, Mengen oder Kundendaten.
-            Wenn Angaben fehlen, markiere sie als offen.
-            Unterscheide Netto, 19% MwSt. und Brutto.
-            Gib das Angebot übersichtlich aus.
-            """,
-            input=request.details
-        )
+Sehr geehrte Damen und Herren,
 
-        return {"offer": response.output_text}
+vielen Dank für Ihre Anfrage.
 
+Wir unterbreiten Ihnen folgendes Angebot:
+
+LEISTUNGSBESCHREIBUNG:
+{request.details}
+
+PREISÜBERSICHT:
+"""
+
+        if request.netto.strip():
+            netto = Decimal(request.netto)
+            if netto < 0:
+                return {"detail": "Der Preis darf nicht negativ sein."}
+            mwst = netto * Decimal("0.19")
+            brutto = netto + mwst
+
+            offer += f"""
+Netto:       {netto:.2f} EUR
+19% MwSt.:   {mwst:.2f} EUR
+Gesamt:      {brutto:.2f} EUR
+"""
+        else:
+            offer += """
+Nettobetrag: [Bitte ergänzen]
+19% MwSt.:   [Bitte ergänzen]
+Gesamt:      [Bitte ergänzen]
+"""
+
+        offer += """
+Wir freuen uns auf Ihren Auftrag.
+
+Mit freundlichen Grüßen
+
+ALRAAED RENOVIERUNGEN
+"""
+
+        return {"offer": offer}
+
+    except InvalidOperation:
+        return {"detail": "Bitte einen gültigen Preis eingeben."}
     except Exception as error:
         return {"detail": str(error)}
+
 
 @app.get("/health")
 def health():
