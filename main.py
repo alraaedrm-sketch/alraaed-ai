@@ -1,145 +1,161 @@
 
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse
-from pydantic import BaseModel
-from decimal import Decimal, InvalidOperation
-from datetime import date
+from html import escape
 
-app = FastAPI(title="ALRAAED AI")
+app = FastAPI(title="ALRAAED Renovierungen")
 
+STYLE = """
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f3f5f6;color:#333;
+font-family:Arial,sans-serif}
+header{background:#fff;padding:22px;
+border-bottom:5px solid #f28c28}
+.logo{font-size:27px;font-weight:bold;color:#555}
+.logo span{color:#f28c28}
+.sub{color:#159eaa;margin-top:6px}
+main{max-width:760px;margin:25px auto;padding:20px}
+.card{background:white;padding:25px;border-radius:12px;
+box-shadow:0 3px 15px #0001}
+h2{color:#159eaa}
+label{display:block;margin-top:15px;font-weight:bold}
+input,textarea,select{width:100%;padding:13px;
+margin-top:7px;border:1px solid #ccc;border-radius:6px;
+font-size:16px}
+button{background:#f28c28;color:white;border:0;
+padding:15px 25px;border-radius:7px;
+font-size:16px;font-weight:bold;margin-top:22px;
+width:100%;cursor:pointer}
+button:hover{background:#dc7615}
+.result{border-top:4px solid #159eaa;margin-top:25px;
+padding-top:15px}
+.total{font-size:23px;font-weight:bold;color:#159eaa}
+footer{text-align:center;color:#777;margin:25px}
+@media print{
+body{background:white}
+button,.form{display:none}
+.card{box-shadow:none}
+}
+</style>
+"""
 
-class OfferRequest(BaseModel):
-    details: str
-    netto: str = ""
-
-
-@app.get("/", response_class=HTMLResponse)
-def home():
-    return """
+def page(content):
+    return HTMLResponse("""
     <!DOCTYPE html>
     <html lang="de">
     <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>ALRAAED Renovierungen</title>
-    <style>
-    body {background:#111;color:white;font-family:Arial;padding:20px}
-    h1 {color:#d4af37}
-    textarea,input {width:100%;padding:12px;box-sizing:border-box;margin:8px 0}
-    textarea {height:160px}
-    button {background:#d4af37;padding:15px;width:100%;
-    border:0;font-size:17px;font-weight:bold;margin-top:12px}
-    pre {white-space:pre-wrap;background:#222;padding:15px}
-    </style>
+    """ + STYLE + """
     </head>
     <body>
-    <h1>ALRAAED Renovierungen</h1>
-    <h3>Angebot erstellen</h3>
-    <p>Beschreibung der Arbeiten:</p>
-    <textarea id="details" placeholder="Beschreiben Sie die Arbeiten..."></textarea>
-    <p>Nettopreis in Euro (optional):</p>
-    <input id="netto" type="number" step="0.01" placeholder="z.B. 2500">
-    <button onclick="generateOffer()">Angebot erstellen</button>
-    <h3>Ihr Angebot:</h3>
-    <pre id="result">Hier erscheint Ihr Angebot.</pre>
-    <button onclick="copyOffer()">Angebot kopieren</button>
+    <header>
+      <div class="logo">RM <span>ALRAAED</span></div>
+      <div class="sub">RENOVIERUNGEN · HANDWERK · SANIERUNG</div>
+    </header>
+    <main>
+    """ + content + """
+    </main>
+    <footer>© ALRAAED Renovierungen</footer>
+    </body></html>
+    """)
 
-    <script>
-    async function generateOffer() {
-      const details = document.getElementById("details").value;
-      const netto = document.getElementById("netto").value;
-      const result = document.getElementById("result");
+@app.get("/", response_class=HTMLResponse)
+def start():
+    return page("""
+    <div class="card">
+    <h2>Angebot erstellen</h2>
+    <p>Erstellen Sie ein professionelles Angebot für Ihre Kunden.</p>
+    <form class="form" action="/angebot" method="get">
 
-      if (!details.trim()) {
-        result.textContent = "Bitte Arbeiten beschreiben.";
-        return;
-      }
+    <label>Kundenname</label>
+    <input name="customer" required placeholder="Name des Kunden">
 
-      result.textContent = "Angebot wird erstellt...";
+    <label>Kundenadresse</label>
+    <input name="address" placeholder="Straße, PLZ, Ort">
 
-      try {
-        const response = await fetch("/generate-offer", {
-          method: "POST",
-          headers: {"Content-Type":"application/json"},
-          body: JSON.stringify({details, netto})
-        });
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.detail || "Fehler");
-        result.textContent = data.offer;
-      } catch(error) {
-        result.textContent = "Fehler: " + error.message;
-      }
-    }
+    <label>Arbeitsleistung</label>
+    <textarea name="service" required rows="4"
+    placeholder="z.B. Fliesenarbeiten, Malerarbeiten, Trockenbau"></textarea>
 
-    function copyOffer() {
-      navigator.clipboard.writeText(
-        document.getElementById("result").textContent
-      ).then(() => alert("Angebot kopiert!"));
-    }
-    </script>
-    </body>
-    </html>
-    """
+    <label>Menge</label>
+    <input name="quantity" type="number" step="0.01"
+    min="0.01" value="1" required>
 
+    <label>Einheit</label>
+    <select name="unit">
+    <option value="m²">m²</option>
+    <option value="Stück">Stück</option>
+    <option value="Stunden">Stunden</option>
+    <option value="Pauschal">Pauschal</option>
+    </select>
 
-@app.post("/generate-offer")
-def generate_offer(request: OfferRequest):
-    try:
-        if not request.details.strip():
-            return {"detail": "Bitte Arbeiten beschreiben."}
+    <label>Preis pro Einheit (Netto €)</label>
+    <input name="unit_price" type="number" step="0.01"
+    min="0" required placeholder="z.B. 45">
 
-        offer = f"""ALRAAED RENOVIERUNGEN
-ANGEBOT
+    <label>Zusätzliche Informationen</label>
+    <textarea name="notes" rows="3"
+    placeholder="Material, Termine, Zahlungsbedingungen..."></textarea>
 
-Datum: {date.today().strftime('%d.%m.%Y')}
+    <button type="submit">Angebot erstellen</button>
+    </form>
+    </div>
+    """)
 
-Sehr geehrte Damen und Herren,
+@app.get("/angebot", response_class=HTMLResponse)
+def angebot(
+    customer: str,
+    address: str = "",
+    service: str = "",
+    quantity: float = 1,
+    unit: str = "m²",
+    unit_price: float = 0,
+    notes: str = ""
+):
+    if quantity <= 0 or unit_price < 0:
+        return page('<div class="card">Ungültige Preisangaben. <a href="/">Zurück</a></div>')
 
-vielen Dank für Ihre Anfrage.
+    net = quantity * unit_price
+    vat = net * 0.19
+    gross = net + vat
 
-Wir unterbreiten Ihnen folgendes Angebot:
+    money = lambda x: f"{x:,.2f} €".replace(",", "X").replace(".", ",").replace("X", ".")
 
-LEISTUNGSBESCHREIBUNG:
-{request.details}
+    customer = escape(customer)
+    address = escape(address)
+    service = escape(service).replace("\n", "<br>")
+    notes = escape(notes).replace("\n", "<br>")
 
-PREISÜBERSICHT:
-"""
+    return page(f"""
+    <div class="card">
+    <h2>Angebot – ALRAAED Renovierungen</h2>
+    <p><b>Kunde:</b> {customer}</p>
+    <p><b>Adresse:</b> {address}</p>
+    <p><b>Datum:</b> {__import__('datetime').date.today().strftime('%d.%m.%Y')}</p>
 
-        if request.netto.strip():
-            netto = Decimal(request.netto)
-            if netto < 0:
-                return {"detail": "Der Preis darf nicht negativ sein."}
-            mwst = netto * Decimal("0.19")
-            brutto = netto + mwst
+    <div class="result">
+    <h3>Leistungsbeschreibung</h3>
+    <p>{service}</p>
 
-            offer += f"""
-Netto:       {netto:.2f} EUR
-19% MwSt.:   {mwst:.2f} EUR
-Gesamt:      {brutto:.2f} EUR
-"""
-        else:
-            offer += """
-Nettobetrag: [Bitte ergänzen]
-19% MwSt.:   [Bitte ergänzen]
-Gesamt:      [Bitte ergänzen]
-"""
+    <p>Menge: {quantity:g} {escape(unit)}</p>
+    <p>Einzelpreis Netto: {money(unit_price)}</p>
+    <hr>
+    <p>Nettobetrag: <b>{money(net)}</b></p>
+    <p>Mehrwertsteuer 19%: {money(vat)}</p>
+    <p class="total">Gesamtbetrag Brutto: {money(gross)}</p>
+    </div>
 
-        offer += """
-Wir freuen uns auf Ihren Auftrag.
+    <p><b>Zusätzliche Informationen:</b><br>{notes}</p>
+    <p>Wir bedanken uns für Ihre Anfrage und freuen uns auf die Zusammenarbeit.</p>
 
-Mit freundlichen Grüßen
-
-ALRAAED RENOVIERUNGEN
-"""
-
-        return {"offer": offer}
-
-    except InvalidOperation:
-        return {"detail": "Bitte einen gültigen Preis eingeben."}
-    except Exception as error:
-        return {"detail": str(error)}
-
+    <button onclick="window.print()">Angebot drucken / als PDF speichern</button>
+    <p><a href="/">Neues Angebot erstellen</a></p>
+    </div>
+    """)
 
 @app.get("/health")
 def health():
-    return {"status": "ALRAAED AI is running"}
+    return {"status": "ok", "app": "ALRAAED Renovierungen"}
